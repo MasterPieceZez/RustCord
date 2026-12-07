@@ -1,0 +1,26 @@
+name: Mirror Upstream
+on:
+  push:
+    paths:
+      - '.github/workflows/mirror.yml'
+permissions:
+  contents: write
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Import VRonGitHub/RustCord
+        run: |
+          cp .github/workflows/mirror.yml /tmp/mirror.yml
+          rm -rf /tmp/up
+          git clone --depth=1 https://github.com/VRonGitHub/RustCord.git /tmp/up
+          cd /tmp/up
+          rm -rf .github/workflows
+          mkdir -p .github/workflows
+          cp /tmp/mirror.yml .github/workflows/mirror.yml
+          git config user.name "MasterPieceZez"
+          git config user.email "MasterPieceZez@users.noreply.github.com"
+          git add -A
+          git commit --amend --no-edit
+          git push --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/main
