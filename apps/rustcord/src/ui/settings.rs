@@ -2870,14 +2870,16 @@ impl RustCord {
         let status = crate::v2ray::status();
 
         ui.add_space(6.0);
+        let ok_green = Color32::from_rgb(0x23, 0xA5, 0x5A);
+        let err_red = Color32::from_rgb(0xF2, 0x3F, 0x43);
         let (status_color, status_text) = match &status {
             crate::v2ray::V2RayStatus::Running { label, http_port, socks_port } => (
-                t.green,
+                ok_green,
                 format!("Connected ({label}) — HTTP 127.0.0.1:{http_port} / SOCKS5 127.0.0.1:{socks_port}"),
             ),
             crate::v2ray::V2RayStatus::Stopped => (t.text_muted, crate::i18n::tr("Disconnected (direct connection)").to_string()),
-            crate::v2ray::V2RayStatus::MissingCore(msg) => (t.red, format!("Core missing: {msg}")),
-            crate::v2ray::V2RayStatus::Error(msg) => (t.red, format!("Error: {msg}")),
+            crate::v2ray::V2RayStatus::MissingCore(msg) => (err_red, format!("Core missing: {msg}")),
+            crate::v2ray::V2RayStatus::Error(msg) => (err_red, format!("Error: {msg}")),
         };
         ui.horizontal(|ui| {
             let (rect, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
@@ -2960,7 +2962,7 @@ impl RustCord {
 
         if let Some((ok, msg)) = &self.v2ray_feedback {
             ui.add_space(8.0);
-            ui.label(RichText::new(msg).color(if *ok { t.green } else { t.red }));
+            ui.label(RichText::new(msg).color(if *ok { ok_green } else { err_red }));
         }
     }
 
