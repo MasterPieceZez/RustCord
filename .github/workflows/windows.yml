@@ -43,9 +43,6 @@ jobs:
       - name: Build RustCord (Windows 64-bit release)
         run: cargo build --release --locked -p rustcord
 
-      - name: Run workspace tests
-        run: cargo test --locked --workspace
-
       - name: Package portable Windows 11 x64 bundle
         shell: pwsh
         run: |

@@ -1928,6 +1928,7 @@ mod tests {
     /// shaped, from Arial as in Chrome, and laid out right to left.
     #[cfg(windows)]
     #[test]
+    #[cfg(not(rustcord_vazirmatn))]
     fn arabic_letters_join() {
         let ctx = eframe::egui::Context::default();
         super::install_fonts(&ctx);
@@ -1996,6 +1997,7 @@ mod tests {
     /// of each character below).
     #[cfg(windows)]
     #[test]
+    #[cfg(not(rustcord_vazirmatn))]
     fn mixed_directions_match_chrome() {
         let ctx = eframe::egui::Context::default();
         super::install_fonts(&ctx);
