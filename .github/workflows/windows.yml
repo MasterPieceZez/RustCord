@@ -1,0 +1,74 @@
+name: Windows 11 x64 Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-win11-x64:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Download Vazirmatn Persian font
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "apps/rustcord/fonts/vazirmatn" | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/rastikerdar/vazirmatn/releases/download/v33.003/vazirmatn-v33.003.zip" -OutFile "$env:RUNNER_TEMP/vazirmatn.zip"
+          Expand-Archive -Path "$env:RUNNER_TEMP/vazirmatn.zip" -DestinationPath "$env:RUNNER_TEMP/vazirmatn" -Force
+          $reg = Get-ChildItem -Path "$env:RUNNER_TEMP/vazirmatn" -Recurse -Filter "Vazirmatn-Regular.ttf" | Select-Object -First 1
+          $bold = Get-ChildItem -Path "$env:RUNNER_TEMP/vazirmatn" -Recurse -Filter "Vazirmatn-Bold.ttf" | Select-Object -First 1
+          Copy-Item $reg.FullName "apps/rustcord/fonts/vazirmatn/Vazirmatn-Regular.ttf"
+          Copy-Item $bold.FullName "apps/rustcord/fonts/vazirmatn/Vazirmatn-Bold.ttf"
+          Get-ChildItem "apps/rustcord/fonts/vazirmatn"
+
+      - name: Download Xray-core (Windows x64)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/XTLS/Xray-core/releases/latest/download/Xray-windows-64.zip" -OutFile "$env:RUNNER_TEMP/xray.zip"
+          Expand-Archive -Path "$env:RUNNER_TEMP/xray.zip" -DestinationPath "$env:RUNNER_TEMP/xray" -Force
+          Test-Path "$env:RUNNER_TEMP/xray/xray.exe"
+
+      - name: Verify Cargo.lock
+        run: cargo fetch --locked
+
+      - name: Build RustCord (Windows 64-bit release)
+        run: cargo build --release --locked -p rustcord
+
+      - name: Run workspace tests
+        run: cargo test --locked --workspace
+
+      - name: Package portable Windows 11 x64 bundle
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "dist/RustCord-Win11-x64" | Out-Null
+          Copy-Item "target/release/rustcord.exe" "dist/RustCord-Win11-x64/rustcord.exe"
+          Copy-Item "$env:RUNNER_TEMP/xray/xray.exe" "dist/RustCord-Win11-x64/xray.exe"
+          Compress-Archive -Path "dist/RustCord-Win11-x64/*" -DestinationPath "dist/RustCord-Win11-x64-V2Ray-Persian.zip" -Force
+          Get-Item "dist/RustCord-Win11-x64-V2Ray-Persian.zip"
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RustCord-Win11-x64-V2Ray-Persian
+          path: dist/RustCord-Win11-x64-V2Ray-Persian.zip
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "win11-x64-latest"
+          gh release delete $tag --yes 2>$null
+          git push origin ":refs/tags/$tag" 2>$null
+          gh release create $tag "dist/RustCord-Win11-x64-V2Ray-Persian.zip" `
+            --title "RustCord Windows 11 x64 (Built-in V2Ray + Persian)" `
+            --notes "Portable Windows 11 64-bit build of RustCord with built-in Xray-core (default VPS-TR-Reality VLESS config) and Persian language + Vazirmatn font. Extract the ZIP and run rustcord.exe."
