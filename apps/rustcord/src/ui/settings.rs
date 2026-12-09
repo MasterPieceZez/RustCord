@@ -625,6 +625,7 @@ const NAV: &[(&str, &[Page])] = &[
             page(SettingsTab::Themes, "Themes", "appearance", &[]),
             page(SettingsTab::ProcessViewer, "Process Viewer", "developer", &[]),
             page(SettingsTab::Experimental, "Experimental", "experimental", &[]),
+            page(SettingsTab::V2Ray, "V2Ray Proxy", "connections", &[]),
             page(SettingsTab::About, "About", icon::HELP, &[]),
         ],
     ),
@@ -1026,6 +1027,7 @@ impl RustCord {
                             SettingsTab::Experimental => self.experimental_tab(ui, &t),
                             SettingsTab::Plugins => self.plugins_tab(ui, &t),
                             SettingsTab::Themes => self.themes_tab(ui, &t),
+                            SettingsTab::V2Ray => self.v2ray_tab(ui, &t),
                             SettingsTab::About => self.about_tab(ui, &t),
                         }
                         ui.add_space(64.0);
@@ -2856,6 +2858,109 @@ impl RustCord {
                     });
                 });
             }
+        }
+    }
+
+
+    fn v2ray_tab(&mut self, ui: &mut Ui, t: &Theme) {
+        section(ui, t, 0, "V2Ray Proxy");
+        note(ui, t, "Built-in Xray-core proxy for Discord REST, Gateway, Voice, and media. Paste any vless://, vmess://, trojan://, ss:// link, or raw Xray JSON.");
+
+        let mut cfg = crate::v2ray::current_settings();
+        let status = crate::v2ray::status();
+
+        ui.add_space(6.0);
+        let (status_color, status_text) = match &status {
+            crate::v2ray::V2RayStatus::Running { label, http_port, socks_port } => (
+                t.green,
+                format!("Connected ({label}) — HTTP 127.0.0.1:{http_port} / SOCKS5 127.0.0.1:{socks_port}"),
+            ),
+            crate::v2ray::V2RayStatus::Stopped => (t.text_muted, crate::i18n::tr("Disconnected (direct connection)").to_string()),
+            crate::v2ray::V2RayStatus::MissingCore(msg) => (t.red, format!("Core missing: {msg}")),
+            crate::v2ray::V2RayStatus::Error(msg) => (t.red, format!("Error: {msg}")),
+        };
+        ui.horizontal(|ui| {
+            let (rect, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
+            ui.painter().circle_filled(rect.center(), 5.0, status_color);
+            ui.add_space(4.0);
+            ui.label(RichText::new(status_text).color(t.header_primary));
+        });
+        ui.add_space(10.0);
+
+        if let Some(on) = toggle_row(
+            ui,
+            t,
+            "Enable Built-in V2Ray",
+            "Route all RustCord traffic through the bundled Xray-core proxy.",
+            cfg.enabled,
+        ) {
+            cfg.enabled = on;
+            match crate::v2ray::apply(cfg.clone()) {
+                Ok(()) => self.v2ray_feedback = Some((true, if on { "V2Ray connected.".into() } else { "V2Ray disabled.".into() })),
+                Err(e) => self.v2ray_feedback = Some((false, e)),
+            }
+        }
+
+        if let Some(bypass) = toggle_row(
+            ui,
+            t,
+            "Bypass Local Network (LAN)",
+            "Send localhost and private LAN traffic directly without proxying.",
+            cfg.bypass_lan,
+        ) {
+            cfg.bypass_lan = bypass;
+            match crate::v2ray::apply(cfg.clone()) {
+                Ok(()) => self.v2ray_feedback = Some((true, "LAN bypass updated.".into())),
+                Err(e) => self.v2ray_feedback = Some((false, e)),
+            }
+        }
+
+        divider(ui, t);
+        subheading(ui, t, "V2Ray Config URI");
+        ui.add(
+            TextEdit::multiline(&mut self.v2ray_uri_input)
+                .code_editor()
+                .desired_rows(4)
+                .desired_width(f32::INFINITY)
+                .hint_text("vless://... / vmess://... / trojan://... / ss://..."),
+        );
+        ui.add_space(8.0);
+
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(crate::i18n::tr("HTTP Port")).color(t.text_muted));
+            ui.add(TextEdit::singleline(&mut self.v2ray_http_port_input).desired_width(70.0));
+            ui.add_space(12.0);
+            ui.label(RichText::new(crate::i18n::tr("SOCKS5 Port")).color(t.text_muted));
+            ui.add(TextEdit::singleline(&mut self.v2ray_socks_port_input).desired_width(70.0));
+        });
+        ui.add_space(10.0);
+
+        ui.horizontal(|ui| {
+            if ui.button(crate::i18n::tr("Apply & Reconnect")).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                cfg.uri = self.v2ray_uri_input.trim().to_string();
+                cfg.http_port = self.v2ray_http_port_input.trim().parse().unwrap_or(crate::v2ray::DEFAULT_HTTP_PORT);
+                cfg.socks_port = self.v2ray_socks_port_input.trim().parse().unwrap_or(crate::v2ray::DEFAULT_SOCKS_PORT);
+                cfg.enabled = true;
+                match crate::v2ray::apply(cfg) {
+                    Ok(()) => self.v2ray_feedback = Some((true, "V2Ray config applied and connected.".into())),
+                    Err(e) => self.v2ray_feedback = Some((false, e)),
+                }
+            }
+            if ui.button(crate::i18n::tr("Reset to Default")).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                let def = crate::v2ray::V2RaySettings::default();
+                self.v2ray_uri_input = def.uri.clone();
+                self.v2ray_http_port_input = def.http_port.to_string();
+                self.v2ray_socks_port_input = def.socks_port.to_string();
+                match crate::v2ray::apply(def) {
+                    Ok(()) => self.v2ray_feedback = Some((true, "Restored default config (VPS-TR-Reality).".into())),
+                    Err(e) => self.v2ray_feedback = Some((false, e)),
+                }
+            }
+        });
+
+        if let Some((ok, msg)) = &self.v2ray_feedback {
+            ui.add_space(8.0);
+            ui.label(RichText::new(msg).color(if *ok { t.green } else { t.red }));
         }
     }
 

@@ -627,6 +627,7 @@ impl NetImages {
             .pool_max_idle_per_host(MAX_CONCURRENT)
             // Only https addresses are fetched; a redirect can't lead to http.
             .redirect(discord::http::https_only_redirects())
+            .proxy(discord::proxy::reqwest_proxy())
             .build()
             .expect("image client");
         let root = crate::paths::cache_dir();

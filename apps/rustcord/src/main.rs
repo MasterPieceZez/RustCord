@@ -44,6 +44,7 @@ mod style;
 mod system_fonts;
 mod ui;
 mod updater;
+mod v2ray;
 mod video;
 mod window_frame;
 mod window_place;
@@ -89,6 +90,7 @@ fn main() -> eframe::Result<()> {
     diagnostics::close_other_instances();
     diagnostics::idle::start();
     i18n::init();
+    v2ray::init_and_start();
     let demo = std::env::args().any(|a| a == "--demo");
     // The network thread and the saved login's session start now, while the
     // window, its GPU context and the fonts are being set up.
@@ -127,6 +129,7 @@ fn main() -> eframe::Result<()> {
     );
     // No icon left behind in the notification area.
     tray::remove();
+    v2ray::stop();
     match &result {
         Ok(()) => log::info!("RustCord exited normally (window closed)"),
         Err(e) => log::error!("RustCord exited with an error: {e}"),

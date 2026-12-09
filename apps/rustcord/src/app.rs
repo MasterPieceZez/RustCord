@@ -65,6 +65,7 @@ pub enum SettingsTab {
     Experimental,
     Plugins,
     Themes,
+    V2Ray,
     About,
 }
 
@@ -159,6 +160,10 @@ pub struct RustCord {
     pub theme_status: String,
     pub theme_input: String,
     pub quick_css_input: String,
+    pub v2ray_uri_input: String,
+    pub v2ray_http_port_input: String,
+    pub v2ray_socks_port_input: String,
+    pub v2ray_feedback: Option<(bool, String)>,
 
     pub current_guild: Option<Id>,
     pub current_channel: Option<Id>,
@@ -647,6 +652,10 @@ impl RustCord {
             theme_status: String::new(),
             theme_input: rencord.theme.source.clone().unwrap_or_default(),
             quick_css_input: rencord.theme.quick_css.clone(),
+            v2ray_uri_input: crate::v2ray::current_settings().uri,
+            v2ray_http_port_input: crate::v2ray::current_settings().http_port.to_string(),
+            v2ray_socks_port_input: crate::v2ray::current_settings().socks_port.to_string(),
+            v2ray_feedback: None,
             rencord,
             current_guild: None,
             current_channel: None,
@@ -2600,6 +2609,7 @@ impl RustCord {
                     "settings-voice" => SettingsTab::VoiceVideo,
                     "settings-connections" => SettingsTab::Connections,
                     "settings-system" => SettingsTab::System,
+                    "settings-v2ray" => SettingsTab::V2Ray,
                     "settings-about" => SettingsTab::About,
                     "settings-messaging" => SettingsTab::Messaging,
                     "settings-privacy" => SettingsTab::DataPrivacy,

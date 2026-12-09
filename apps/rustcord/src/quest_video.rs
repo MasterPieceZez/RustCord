@@ -72,7 +72,8 @@ impl QuestVideo {
             // Download (the clips are a few tens of MB).
             let bytes = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
                 Ok(rt) => rt.block_on(async {
-                    let r = reqwest::get(&url).await.and_then(|r| r.error_for_status());
+                    let client = reqwest::Client::builder().proxy(discord::proxy::reqwest_proxy()).build().unwrap_or_default();
+                    let r = client.get(&url).send().await.and_then(|r| r.error_for_status());
                     match r {
                         Ok(r) => r.bytes().await.map_err(|e| e.to_string()),
                         Err(e) => Err(e.to_string()),

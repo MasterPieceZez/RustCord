@@ -622,7 +622,7 @@ where
             request.headers_mut().insert(name, v);
         }
     }
-    let ws = match tokio_tungstenite::connect_async_with_config(request, Some(config), false).await {
+    let ws = match connect_ws_with_proxy(request, config).await {
         Ok((ws, _)) => ws,
         Err(e) => return SessionEnd::Reconnect(format!("couldn't connect: {e}")),
     };
@@ -1050,4 +1050,30 @@ mod tests {
         assert_eq!(p.data["anything"][0], 1);
         assert_eq!(p.seq, Some(7));
     }
+}
+
+
+async fn connect_ws_with_proxy(
+    request: tokio_tungstenite::tungstenite::http::Request<()>,
+    config: tokio_tungstenite::tungstenite::protocol::WebSocketConfig,
+) -> Result<
+    (
+        tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>,
+        tokio_tungstenite::tungstenite::http::Response<Option<Vec<u8>>>,
+    ),
+    tokio_tungstenite::tungstenite::Error,
+> {
+    if let Some(proxy_url) = crate::proxy::http_proxy() {
+        let uri = request.uri();
+        if let Some(host) = uri.host() {
+            if !crate::proxy::is_loopback_host(host) {
+                let port = uri.port_u16().unwrap_or_else(|| if uri.scheme_str() == Some("wss") { 443 } else { 80 });
+                let stream = crate::proxy::connect_http_tunnel(&proxy_url, host, port)
+                    .await
+                    .map_err(tokio_tungstenite::tungstenite::Error::Io)?;
+                return tokio_tungstenite::client_async_tls_with_config(request, stream, Some(config), None).await;
+            }
+        }
+    }
+    tokio_tungstenite::connect_async_with_config(request, Some(config), false).await
 }

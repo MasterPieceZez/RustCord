@@ -1485,3 +1485,9 @@ mod tests {
         assert!(screen_thumbnail(&garbage, 160).is_none());
     }
 }
+
+
+/// Set or clear the local HTTP proxy used for Discord Voice gateway WebSockets.
+pub fn set_http_proxy(url: Option<String>) {
+    transport::set_http_proxy(url);
+}

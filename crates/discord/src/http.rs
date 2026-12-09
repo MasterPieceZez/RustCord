@@ -432,12 +432,14 @@ impl Http {
             .user_agent(crate::fingerprint::user_agent())
             .default_headers(discord_headers())
             .timeout(Duration::from_secs(30))
+            .proxy(crate::proxy::reqwest_proxy())
             .build()
             .expect("failed to build HTTP client");
         let plain = Client::builder()
             .user_agent(concat!("RustCord/", env!("CARGO_PKG_VERSION")))
             .timeout(Duration::from_secs(60))
             .redirect(https_only_redirects())
+            .proxy(crate::proxy::reqwest_proxy())
             .build()
             .expect("failed to build HTTP client");
         Self { client, plain, token: std::sync::Arc::new(std::sync::RwLock::new(token)), login: Default::default(), spotify: Default::default() }

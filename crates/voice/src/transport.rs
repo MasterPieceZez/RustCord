@@ -413,6 +413,64 @@ pub(crate) fn tls_connector() -> Result<Connector, &'static str> {
 /// See [`crate::set_user_agent`].
 pub(crate) static USER_AGENT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
+static HTTP_PROXY: std::sync::OnceLock<std::sync::RwLock<Option<String>>> = std::sync::OnceLock::new();
+
+pub(crate) fn set_http_proxy(url: Option<String>) {
+    let lock = HTTP_PROXY.get_or_init(|| std::sync::RwLock::new(None));
+    *lock.write().unwrap_or_else(std::sync::PoisonError::into_inner) = url.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+}
+
+fn current_http_proxy() -> Option<String> {
+    HTTP_PROXY
+        .get()
+        .and_then(|l| l.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone())
+}
+
+async fn connect_http_tunnel(proxy_url: &str, host: &str, port: u16) -> std::io::Result<TcpStream> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let trimmed = proxy_url
+        .trim()
+        .strip_prefix("http://")
+        .or_else(|| proxy_url.trim().strip_prefix("https://"))
+        .unwrap_or(proxy_url.trim());
+    let authority = trimmed.split('/').next().unwrap_or(trimmed);
+    let authority = authority.rsplit('@').next().unwrap_or(authority);
+    let (ph, pp) = if let Some((h, p)) = authority.rsplit_once(':') {
+        let port = p.parse::<u16>().map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+        (h.trim_matches(['[', ']']), port)
+    } else {
+        (authority.trim_matches(['[', ']']), 8080)
+    };
+    let mut stream = TcpStream::connect((ph, pp)).await?;
+    let req = format!("CONNECT {host}:{port} HTTP/1.1
+Host: {host}:{port}
+Proxy-Connection: Keep-Alive
+
+");
+    stream.write_all(req.as_bytes()).await?;
+    stream.flush().await?;
+    let mut buf = Vec::with_capacity(256);
+    let mut byte = [0u8; 1];
+    while buf.len() < 8192 {
+        let n = stream.read(&mut byte).await?;
+        if n == 0 {
+            return Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "proxy closed during CONNECT"));
+        }
+        buf.push(byte[0]);
+        if buf.ends_with(b"
+
+") {
+            break;
+        }
+    }
+    let header = String::from_utf8_lossy(&buf);
+    let ok = header.lines().next().unwrap_or("").split_whitespace().nth(1) == Some("200");
+    if !ok {
+        return Err(std::io::Error::new(std::io::ErrorKind::Other, "voice proxy CONNECT rejected"));
+    }
+    Ok(stream)
+}
+
 /// Open the voice WebSocket (`wss://` in production; tests use loopback `ws://`).
 pub(crate) async fn open_socket(
     url: &str,
@@ -425,6 +483,27 @@ pub(crate) async fn open_socket(
         let headers = request.headers_mut();
         headers.insert("user-agent", ua);
         headers.insert("origin", HeaderValue::from_static("https://discord.com"));
+    }
+    if let Some(proxy_url) = current_http_proxy() {
+        let uri = request.uri();
+        if let Some(host) = uri.host() {
+            let h = host.trim_matches(['[', ']']);
+            let is_local = h.eq_ignore_ascii_case("localhost") || h == "127.0.0.1" || h == "::1" || h.starts_with("127.");
+            if !is_local {
+                let port = uri.port_u16().unwrap_or_else(|| if uri.scheme_str() == Some("wss") { 443 } else { 80 });
+                let tcp = connect_http_tunnel(&proxy_url, host, port)
+                    .await
+                    .map_err(tokio_tungstenite::tungstenite::Error::Io)?;
+                return tokio_tungstenite::client_async_tls_with_config(
+                    request,
+                    tcp,
+                    Some(websocket_config()),
+                    Some(tls.clone()),
+                )
+                .await
+                .map(|(socket, _)| socket);
+            }
+        }
     }
     tokio_tungstenite::connect_async_tls_with_config(
         request,
