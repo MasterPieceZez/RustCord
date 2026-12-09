@@ -1241,6 +1241,13 @@ fn font_definitions(theme: &ThemeFont, language: Option<Cjk>) -> FontDefinitions
         fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "gg-sans".into());
         primary_pos = 1;
     }
+    // Bundled Vazirmatn for crisp Persian/Arabic rendering before Arial fallback.
+    if let Some((regular, _)) = EMBEDDED_VAZIRMATN {
+        fonts.font_data.insert("vazirmatn".into(), FontData::from_static(regular).only(persian_or_arabic));
+        fonts.families.entry(FontFamily::Proportional).or_default().insert(primary_pos, "vazirmatn".into());
+        fonts.families.entry(FontFamily::Monospace).or_default().push("vazirmatn".into());
+        primary_pos += 1;
+    }
     // Hebrew and Arabic come from Arial, as in Chrome with Discord's font list
     // ("gg sans", "Noto Sans", "Helvetica Neue", Helvetica, Arial): gg sans
     // has neither, and on Windows Arial is the first of the rest that does.
@@ -1306,6 +1313,10 @@ fn font_definitions(theme: &ThemeFont, language: Option<Cjk>) -> FontDefinitions
         if let Some(data) = font_file(windows_fonts().join("arialbd.ttf")) {
             fonts.font_data.insert("arial-rtl-bold".into(), data.only(hebrew_or_arabic));
             bold.insert(0, "arial-rtl-bold".into());
+        }
+        if let Some((_, bold_bytes)) = EMBEDDED_VAZIRMATN {
+            fonts.font_data.insert("vazirmatn-bold".into(), FontData::from_static(bold_bytes).only(persian_or_arabic));
+            bold.insert(0, "vazirmatn-bold".into());
         }
     }
     let heavy = gg_heavy.as_ref().and_then(font_file).or_else(|| EMBEDDED_GG_SANS.map(|(_, semibold, _)| FontData::from_static(semibold)));
@@ -1409,6 +1420,19 @@ fn add_theme_fonts(fonts: &mut FontDefinitions, theme: &ThemeFont) {
             fonts.families.entry(egui_family.clone()).or_default().insert(0, key);
         }
     }
+}
+
+#[cfg(rustcord_vazirmatn)]
+const EMBEDDED_VAZIRMATN: Option<(&[u8], &[u8])> = Some((
+    include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/fonts/vazirmatn/Vazirmatn-Regular.ttf")),
+    include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/fonts/vazirmatn/Vazirmatn-Bold.ttf")),
+));
+#[cfg(not(rustcord_vazirmatn))]
+const EMBEDDED_VAZIRMATN: Option<(&[u8], &[u8])> = None;
+
+/// Persian and Arabic letters, digits, marks, presentation forms and ZWNJ.
+fn persian_or_arabic(c: char) -> bool {
+    matches!(c as u32, 0x0600..=0x06FF | 0x0750..=0x077F | 0x08A0..=0x08FF | 0xFB50..=0xFDFF | 0xFE70..=0xFEFF | 0x200C..=0x200D)
 }
 
 /// Arial, for Hebrew and Arabic only (see `install_fonts`).

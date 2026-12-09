@@ -400,6 +400,8 @@ pub struct LocalPrefs {
     pub zoom: f32,
     pub reduced_motion: bool,
     pub hour24: bool,
+    /// Local UI language override (e.g. Some("fa") for Persian).
+    pub ui_locale: Option<String>,
     /// Server list + channel list width (Discord: 375 by default, dragged
     /// between 264 and 432).
     pub sidebar_width: f32,
@@ -568,7 +570,7 @@ impl LocalPrefs {
 
 impl Default for LocalPrefs {
     fn default() -> Self {
-        Self { zoom: 1.0, reduced_motion: false, hour24: false, sidebar_width: crate::ui::SIDEBAR_DEFAULT, theme_color: None,
+        Self { zoom: 1.0, reduced_motion: false, hour24: false, ui_locale: None, sidebar_width: crate::ui::SIDEBAR_DEFAULT, theme_color: None,
             spellcheck: true,
             self_mute: false,
             self_deaf: false,

@@ -2965,7 +2965,43 @@ impl RustCord {
     }
 
     fn language_tab(&mut self, ui: &mut Ui, t: &Theme) {
-        section(ui, t, 0, "Select a Language");
+        section(ui, t, 0, "RustCord Interface Language");
+        note(ui, t, "Choose the language used for RustCord's menus and settings. Selecting Persian keeps the app in Persian even though Discord does not natively support it.");
+        {
+            let cur = self.prefs.ui_locale.as_deref().unwrap_or("");
+            let cur_label = match cur {
+                "" => crate::i18n::tr("Follow Discord account").to_string(),
+                "fa" => "فارسی (Persian)".to_string(),
+                other => LOCALES.iter().find(|(k, _)| *k == other).map(|(_, l)| (*l).to_string()).unwrap_or_else(|| other.to_string()),
+            };
+            let mut picked: Option<Option<String>> = None;
+            ui.scope(|ui| {
+                ui.spacing_mut().button_padding = vec2(12.0, 10.0);
+                crate::ui::select::Select::from_id_salt("settings_ui_locale")
+                    .width(ui.available_width())
+                    .selected_text(RichText::new(cur_label).size(16.0))
+                    .show_ui(ui, |ui| {
+                        if crate::ui::select::option(ui, cur.is_empty(), crate::i18n::tr("Follow Discord account")).clicked() {
+                            picked = Some(None);
+                        }
+                        if crate::ui::select::option(ui, cur == "fa", "فارسی (Persian)").clicked() {
+                            picked = Some(Some("fa".to_string()));
+                        }
+                        if crate::ui::select::option(ui, cur == "en-US", "English, USA").clicked() {
+                            picked = Some(Some("en-US".to_string()));
+                        }
+                    });
+            });
+            if let Some(next) = picked {
+                if self.prefs.ui_locale != next {
+                    self.prefs.ui_locale = next;
+                    crate::i18n::set_override(self.prefs.ui_locale.as_deref());
+                    self.save_prefs();
+                }
+            }
+        }
+        ui.add_space(20.0);
+        subheading(ui, t, "Select a Language");
         note(ui, t, "Choose the language Discord uses for your account, in its official apps and emails. RustCord's own menus and settings follow it too.");
         if self.settings_ready(ui, t) {
             let current = self.setting_value("locale").and_then(|v| v.as_str().map(str::to_string)).unwrap_or_else(|| "en-US".into());

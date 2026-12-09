@@ -47,6 +47,18 @@ fn main() {
         println!("cargo:rustc-cfg=rustcord_gg_sans");
     }
 
+    // Bundled Vazirmatn Persian/Arabic font (optional; downloaded in CI before build).
+    println!("cargo::rustc-check-cfg=cfg(rustcord_vazirmatn)");
+    println!("cargo:rerun-if-changed=fonts/vazirmatn");
+    let vazir_dir = std::path::Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default()).join("fonts").join("vazirmatn");
+    let vazir_files = ["Vazirmatn-Regular.ttf", "Vazirmatn-Bold.ttf"];
+    for f in vazir_files {
+        println!("cargo:rerun-if-changed=fonts/vazirmatn/{f}");
+    }
+    if vazir_files.iter().all(|f| vazir_dir.join(f).is_file()) {
+        println!("cargo:rustc-cfg=rustcord_vazirmatn");
+    }
+
     // Discord's display-name fonts (Nitro "Display Name Styles"), from
     // fonts/dns/dns<font_id>-<Name>.ttf|otf: a table of (font id, bytes).
     println!("cargo:rerun-if-changed=fonts/dns");

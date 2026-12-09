@@ -32,6 +32,35 @@ const FORM: char = '\u{1f}';
 const FORM_TEXT: char = '\u{1e}';
 
 static CURRENT: AtomicUsize = AtomicUsize::new(ENGLISH);
+static OVERRIDE: OnceLock<std::sync::RwLock<Option<String>>> = OnceLock::new();
+static ACCOUNT_LOCALE: OnceLock<std::sync::RwLock<String>> = OnceLock::new();
+
+fn apply_effective() {
+    let forced = crate::diagnostics::dev_var("RUSTCORD_DEV_LANG").ok();
+    let local_override = OVERRIDE
+        .get()
+        .and_then(|l| l.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone());
+    let account = ACCOUNT_LOCALE
+        .get()
+        .map(|l| l.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone())
+        .unwrap_or_else(|| "en-US".to_string());
+    let chosen = forced.or(local_override).unwrap_or(account);
+    let i = lang_index(&chosen);
+    if CURRENT.swap(i, Ordering::Relaxed) != i {
+        if i != ENGLISH {
+            pack(i);
+        }
+        log::info!("language: RustCord in {}", if i == ENGLISH { "English" } else { LOCALES[i] });
+    }
+}
+
+/// Set or clear a local RustCord interface language override (e.g. `Some("fa")` for Persian).
+pub fn set_override(locale: Option<&str>) {
+    let lock = OVERRIDE.get_or_init(|| std::sync::RwLock::new(None));
+    *lock.write().unwrap_or_else(std::sync::PoisonError::into_inner) =
+        locale.map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+    apply_effective();
+}
 
 /// At start: English until your account's locale arrives, or the
 /// `RUSTCORD_DEV_LANG` developer hook's language from the first frame (the
@@ -46,15 +75,9 @@ pub fn init() {
 /// `RUSTCORD_DEV_LANG` developer hook set, that language instead (to look at
 /// one without changing the account's).
 pub fn set_locale(locale: &str) {
-    let forced = crate::diagnostics::dev_var("RUSTCORD_DEV_LANG").ok();
-    let i = lang_index(forced.as_deref().unwrap_or(locale));
-    if CURRENT.swap(i, Ordering::Relaxed) != i {
-        if i != ENGLISH {
-            // Unpacked here, not in the middle of the next frame.
-            pack(i);
-        }
-        log::info!("language: RustCord in {}", if i == ENGLISH { "English" } else { LOCALES[i] });
-    }
+    let lock = ACCOUNT_LOCALE.get_or_init(|| std::sync::RwLock::new("en-US".to_string()));
+    *lock.write().unwrap_or_else(std::sync::PoisonError::into_inner) = locale.to_string();
+    apply_effective();
 }
 
 /// RustCord's language: a Discord locale ("zh-TW"), "en-US" for English.
